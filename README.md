@@ -285,7 +285,10 @@ Or open the repo in Android Studio and Run the `androidApp` configuration.
 **Push.** The build includes Firebase Cloud Messaging, configured only from four Gradle
 properties in `~/.gradle/gradle.properties` (never from a committed file): `pentanaFirebaseProjectId`,
 `pentanaFirebaseAppId`, `pentanaFirebaseApiKey` and `pentanaFirebaseSenderId`. A build without
-all four still builds and runs, with push off.
+all four still builds and runs, with push off. **Do not build with the four properties — debug or
+release — until the server's Android-push change is deployed:** the server before it sends any member
+with a device token their routine notices by APNs instead of email, so a member signed in on such a
+build silently loses them (the dev server uses the production database, so a debug build counts too).
 
 **Deferred** (same boundary as the early iOS app): Credential Manager **passkeys** are not built
 yet. The shared `PasskeyRepository` stays unused on Android for now.

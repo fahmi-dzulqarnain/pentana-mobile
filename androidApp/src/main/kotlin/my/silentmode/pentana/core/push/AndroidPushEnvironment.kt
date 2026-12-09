@@ -21,6 +21,8 @@ class AndroidPushEnvironment(private val context: Context) : PushEnvironment {
     override suspend fun currentToken(): String? {
         if (!Push.enabled) return null
         return try {
+            // Do not set the manifest meta-data firebase_messaging_installation_id_enabled to true
+            // while the app still uses getToken() / onNewToken: getToken() then throws.
             FirebaseMessaging.getInstance().token.await()
         } catch (e: CancellationException) {
             throw e

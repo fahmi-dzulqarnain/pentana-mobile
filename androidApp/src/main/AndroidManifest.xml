@@ -39,6 +39,8 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <!-- Do not add firebase_messaging_installation_id_enabled = true while the app still uses
+             FirebaseMessaging.getToken() / onNewToken: getToken() throws once it is on. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="notices" />

@@ -40,7 +40,7 @@ class PendingPushTest {
     }
 
     @Test
-    fun aTapWhileSignedOutIsNotConsumedEarly() {
+    fun aTapWhileSignedOutIsDropped() {
         val pending = PendingPush()
         pending.onPushOpened(mapOf("ticket_id" to "7"))
         assertNull(pending.consume(signedIn = false, isAdmin = false))

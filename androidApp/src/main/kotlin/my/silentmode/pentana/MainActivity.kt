@@ -11,8 +11,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // Only on a fresh launch: after a rotation the same intent is still here, and handing it
-        // over again would reopen a thread the member has already closed.
-        if (savedInstanceState == null) handlePushIntent(intent)
+        // over again would reopen a thread the member has already closed. Not from Recents either:
+        // after a cold start from a tapped push the task keeps that push's extras.
+        val fromRecents = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (savedInstanceState == null && !fromRecents) handlePushIntent(intent)
         setContent { PentanaApp() }
     }
 

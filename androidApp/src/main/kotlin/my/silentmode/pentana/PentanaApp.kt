@@ -16,7 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -164,11 +166,18 @@ private fun MainScaffold(session: SessionViewModel, user: UserDto, unread: Int) 
 
     // A tapped support push (cold start, or onNewIntent over any tab or sheet). Consumed once; only
     // a member (not an admin) gets the thread. Declared before the early returns below so it runs
-    // whichever screen is showing, and it replaces a thread or list that is already open.
+    // whichever screen is showing. It replaces a list or another ticket's thread that is already
+    // open; the same ticket's thread is refreshed where it is.
     val pendingTicket by container.pendingPush.ticketId.collectAsStateWithLifecycle()
+    // Bumped by a push for the thread already open: it refetches in place, keeping the typed draft.
+    var threadRefreshRequests by remember { mutableIntStateOf(0) }
     LaunchedEffect(pendingTicket) {
         if (pendingTicket == null) return@LaunchedEffect
         val id = container.pendingPush.consume(signedIn = true, isAdmin = user.isAdmin) ?: return@LaunchedEffect
+        if (supportOpen && supportTicket == id) {
+            threadRefreshRequests++
+            return@LaunchedEffect
+        }
         // A sheet left open would reappear over the screen the member backs out to.
         showProfile = false
         showNotifications = false
@@ -185,6 +194,7 @@ private fun MainScaffold(session: SessionViewModel, user: UserDto, unread: Int) 
             key(ticket) {
                 SupportThreadScreen(
                     ticketId = ticket,
+                    refreshRequests = threadRefreshRequests,
                     onBack = {
                         supportTicket = null
                         if (supportThreadOnly) {

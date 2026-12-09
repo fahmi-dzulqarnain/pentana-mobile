@@ -66,13 +66,15 @@ class PentanaMessagingService : FirebaseMessagingService() {
             message.data.forEach { (key, value) -> putExtra(key, value) }
         }
         val tap = PendingIntent.getActivity(this, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val built = NotificationCompat.Builder(this, NOTICES_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, NOTICES_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_pentana)
             .setContentTitle(notification.title)
             .setContentText(notification.body)
             .setAutoCancel(true)
             .setContentIntent(tap)
-            .build()
+        // Expandable, so a long body is not cut to one line (as Android shows it in the background).
+        notification.body?.let { body -> builder.setStyle(NotificationCompat.BigTextStyle().bigText(body)) }
+        val built = builder.build()
         try {
             NotificationManagerCompat.from(this).notify(id, built)
         } catch (_: SecurityException) {
@@ -81,6 +83,8 @@ class PentanaMessagingService : FirebaseMessagingService() {
     }
 
     private companion object {
-        val nextId = AtomicInteger(0)
+        // Seeded from the clock, so a new process does not reuse the ids (and replace the
+        // notifications, with their tap extras) of an earlier process still in the tray.
+        val nextId = AtomicInteger((System.currentTimeMillis() and 0x7FFFFFFF).toInt())
     }
 }

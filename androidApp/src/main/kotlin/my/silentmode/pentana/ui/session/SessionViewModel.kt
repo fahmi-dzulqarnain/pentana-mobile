@@ -3,6 +3,7 @@ package my.silentmode.pentana.ui.session
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
+import my.silentmode.pentana.core.push.PushPrefs
 import my.silentmode.pentana.core.push.PushRegistrar
 import my.silentmode.pentana.shared.presentation.SessionManager
 
@@ -13,7 +14,8 @@ import my.silentmode.pentana.shared.presentation.SessionManager
 class SessionViewModel(
     private val sessionManager: SessionManager,
     private val pushRegistrar: PushRegistrar,
-) : ViewModel() {
+    private val pushPrefs: PushPrefs,
+): ViewModel() {
     val state = sessionManager.state
 
     fun bootstrap() { viewModelScope.launch { sessionManager.bootstrap() } }
@@ -21,6 +23,7 @@ class SessionViewModel(
     fun logout() {
         viewModelScope.launch {
             pushRegistrar.unregisterForSignOut() // never throws, so a dead network cannot block sign-out
+            pushPrefs.clearNotificationsAsked() // the next member to sign in is asked once
             sessionManager.logout()
         }
     }

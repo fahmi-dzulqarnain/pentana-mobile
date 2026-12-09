@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import my.silentmode.pentana.core.initials
 import my.silentmode.pentana.core.push.Push
+import my.silentmode.pentana.core.push.shouldAskForNotifications
 import my.silentmode.pentana.feature.activities.ActivitiesScreen
 import my.silentmode.pentana.feature.activities.ActivityDetailScreen
 import my.silentmode.pentana.feature.bills.BillsScreen
@@ -59,7 +60,7 @@ import my.silentmode.pentana.ui.update.UpdateViewModel
 @Composable
 fun PentanaApp() {
     PentanaTheme {
-        val session = appViewModel { SessionViewModel(it.sessionManager, it.pushRegistrar) }
+        val session = appViewModel { SessionViewModel(it.sessionManager, it.pushRegistrar, it.pushPrefs) }
         val sessionState by session.state.collectAsStateWithLifecycle()
 
         LaunchedEffect(Unit) { session.bootstrap() }
@@ -102,7 +103,9 @@ private fun MainScaffold(session: SessionViewModel, user: UserDto, unread: Int) 
     // Notifications: ask once per sign-in (Android 13+), then keep the server's token in line.
     // Declared before the early returns below so they run whichever screen is showing.
     val context = LocalContext.current
-    val pushRegistrar = appContainer().pushRegistrar
+    val container = appContainer()
+    val pushRegistrar = container.pushRegistrar
+    val pushPrefs = container.pushPrefs
     val scope = rememberCoroutineScope()
     // Whatever the member answers, sync: a denial makes notificationsAllowed() false, which unregisters.
     val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -110,9 +113,17 @@ private fun MainScaffold(session: SessionViewModel, user: UserDto, unread: Int) 
     }
     LaunchedEffect(user.id) {
         if (!Push.enabled) return@LaunchedEffect
-        val needsPrompt = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        if (needsPrompt) askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else pushRegistrar.sync()
+        // This effect restarts on every activity recreation (rotation, cold start), so "once per
+        // sign-in" is kept in SharedPreferences, not in composition state.
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (shouldAskForNotifications(Push.enabled, Build.VERSION.SDK_INT, granted, pushPrefs.notificationsAsked)) {
+            // Marked first, so a rotation while the dialog is showing cannot launch a second request.
+            pushPrefs.notificationsAsked = true
+            askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            pushRegistrar.sync()
+        }
     }
     // Back from system settings (notifications switched off or on) and the 14-day confirmation.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {

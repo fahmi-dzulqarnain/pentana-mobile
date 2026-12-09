@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import my.silentmode.pentana.core.push.AndroidPushEnvironment
+import my.silentmode.pentana.core.push.PushPrefs
 import my.silentmode.pentana.core.push.PushRegistrar
 import my.silentmode.pentana.shared.ActivitiesRepository
 import my.silentmode.pentana.shared.ApiClient
@@ -37,6 +38,7 @@ class AppContainer(context: Context) {
     val sessionManager = SessionManager(auth, notifications)
 
     val deviceTokens = DeviceTokensRepository(client)
+    val pushPrefs = PushPrefs(context)
 
     /** Lives as long as the process; for work no screen owns, such as a refreshed push token. */
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

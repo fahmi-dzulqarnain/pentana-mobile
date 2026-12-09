@@ -13,4 +13,7 @@ class App : Application() {
         Push.init(this)
         container = AppContainer(this)
     }
+
+    /** Null if the container is not built yet; for services that may run before onCreate finishes. */
+    fun containerOrNull(): AppContainer? = if (::container.isInitialized) container else null
 }

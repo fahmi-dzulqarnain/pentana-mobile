@@ -24,6 +24,7 @@ object Push {
     private const val TAG = "Push"
 
     /** True once Firebase has been initialised in this process. */
+    @Volatile
     var enabled: Boolean = false
         private set
 

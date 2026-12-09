@@ -1,12 +1,19 @@
 package my.silentmode.pentana.core
 
 import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import my.silentmode.pentana.core.push.AndroidPushEnvironment
+import my.silentmode.pentana.core.push.PushRegistrar
 import my.silentmode.pentana.shared.ActivitiesRepository
 import my.silentmode.pentana.shared.ApiClient
 import my.silentmode.pentana.shared.AppUpdateRepository
 import my.silentmode.pentana.shared.AuthRepository
 import my.silentmode.pentana.shared.BillsRepository
 import my.silentmode.pentana.shared.DashboardRepository
+import my.silentmode.pentana.shared.DeviceTokensRepository
 import my.silentmode.pentana.shared.LunchRepository
 import my.silentmode.pentana.shared.NotificationsRepository
 import my.silentmode.pentana.shared.SupportRepository
@@ -28,4 +35,16 @@ class AppContainer(context: Context) {
 
     /** App-scoped session state machine - shared by SessionViewModel and LoginViewModel. */
     val sessionManager = SessionManager(auth, notifications)
+
+    val deviceTokens = DeviceTokensRepository(client)
+
+    /** Lives as long as the process; for work no screen owns, such as a refreshed push token. */
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    val pushRegistrar = PushRegistrar(
+        env = AndroidPushEnvironment(context.applicationContext),
+        deviceTokens = deviceTokens,
+        signedIn = { sessionManager.state.value.user != null },
+        log = { message, cause -> Log.w("Push", message, cause) },
+    )
 }

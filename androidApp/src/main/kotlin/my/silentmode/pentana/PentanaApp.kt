@@ -1,5 +1,10 @@
 package my.silentmode.pentana
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,12 +16,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import my.silentmode.pentana.core.initials
+import my.silentmode.pentana.core.push.Push
 import my.silentmode.pentana.feature.activities.ActivitiesScreen
 import my.silentmode.pentana.feature.activities.ActivityDetailScreen
 import my.silentmode.pentana.feature.bills.BillsScreen
@@ -31,6 +43,7 @@ import my.silentmode.pentana.feature.support.SupportThreadScreen
 import my.silentmode.pentana.shared.model.UserDto
 import my.silentmode.pentana.shared.model.avatarName
 import my.silentmode.pentana.shared.model.greetingName
+import my.silentmode.pentana.ui.appContainer
 import my.silentmode.pentana.ui.appViewModel
 import my.silentmode.pentana.ui.components.LoadingState
 import my.silentmode.pentana.ui.components.NavDest
@@ -46,7 +59,7 @@ import my.silentmode.pentana.ui.update.UpdateViewModel
 @Composable
 fun PentanaApp() {
     PentanaTheme {
-        val session = appViewModel { SessionViewModel(it.sessionManager) }
+        val session = appViewModel { SessionViewModel(it.sessionManager, it.pushRegistrar) }
         val sessionState by session.state.collectAsStateWithLifecycle()
 
         LaunchedEffect(Unit) { session.bootstrap() }
@@ -85,6 +98,26 @@ private fun MainScaffold(session: SessionViewModel, user: UserDto, unread: Int) 
     // An activity's detail screen takes over the screen like a support thread; back returns to the list.
     var openActivity by rememberSaveable { mutableStateOf<Long?>(null) }
     val home = appViewModel { HomeViewModel(it.dashboard) }
+
+    // Notifications: ask once per sign-in (Android 13+), then keep the server's token in line.
+    // Declared before the early returns below so they run whichever screen is showing.
+    val context = LocalContext.current
+    val pushRegistrar = appContainer().pushRegistrar
+    val scope = rememberCoroutineScope()
+    // Whatever the member answers, sync: a denial makes notificationsAllowed() false, which unregisters.
+    val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        scope.launch { pushRegistrar.sync() }
+    }
+    LaunchedEffect(user.id) {
+        if (!Push.enabled) return@LaunchedEffect
+        val needsPrompt = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (needsPrompt) askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else pushRegistrar.sync()
+    }
+    // Back from system settings (notifications switched off or on) and the 14-day confirmation.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (Push.enabled) scope.launch { pushRegistrar.sync() }
+    }
 
     if (supportOpen) {
         val ticket = supportTicket

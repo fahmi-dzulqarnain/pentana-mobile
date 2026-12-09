@@ -9,6 +9,7 @@ import my.silentmode.pentana.core.push.AndroidPushEnvironment
 import my.silentmode.pentana.core.push.PendingPush
 import my.silentmode.pentana.core.push.PushPrefs
 import my.silentmode.pentana.core.push.PushRegistrar
+import my.silentmode.pentana.core.push.signedInForPush
 import my.silentmode.pentana.shared.ActivitiesRepository
 import my.silentmode.pentana.shared.ApiClient
 import my.silentmode.pentana.shared.AppUpdateRepository
@@ -52,7 +53,11 @@ class AppContainer(context: Context) {
     val pushRegistrar = PushRegistrar(
         env = pushEnvironment,
         deviceTokens = deviceTokens,
-        signedIn = { sessionManager.state.value.user != null },
+        signedIn = {
+            val session = sessionManager.state.value
+            signedInForPush(session.user != null, session.bootstrapping, auth.isLoggedIn())
+        },
+        currentUser = { sessionManager.state.value.user },
         log = { message, cause -> Log.w("Push", message, cause) },
     )
 }

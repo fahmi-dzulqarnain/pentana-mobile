@@ -63,7 +63,7 @@ import my.silentmode.pentana.ui.update.UpdateViewModel
 @Composable
 fun PentanaApp() {
     PentanaTheme {
-        val session = appViewModel { SessionViewModel(it.sessionManager, it.pushRegistrar, it.pushPrefs, it.pendingPush) }
+        val session = appViewModel { SessionViewModel(it.sessionManager, it.pushRegistrar, it.pushPrefs, it.pendingPush, it.applicationScope) }
         val sessionState by session.state.collectAsStateWithLifecycle()
 
         // A support push tapped while signed out must not open a thread after the next sign-in.

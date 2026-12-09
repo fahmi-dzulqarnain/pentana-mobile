@@ -20,6 +20,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import my.silentmode.pentana.shared.ApiClient
 import my.silentmode.pentana.shared.DeviceTokensRepository
 import my.silentmode.pentana.shared.InMemoryTokenStore
+import my.silentmode.pentana.shared.model.UserDto
 import java.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -57,6 +58,8 @@ class PushRegistrarTest {
     private class Rig {
         val env = FakeEnv()
         var signedIn = true
+        // The signed-in member as SessionManager holds it; each sign-in gives a new object.
+        var user: UserDto? = member(1)
         val calls = mutableListOf<HttpRequestData>()
         var failWith: HttpStatusCode? = null
         var throwNetwork = false
@@ -67,7 +70,13 @@ class PushRegistrarTest {
             respond(content = "", status = failWith ?: HttpStatusCode.NoContent)
         }
         private val client = ApiClient("https://example.test/api/v1", InMemoryTokenStore("session"), engine)
-        val registrar = PushRegistrar(env, DeviceTokensRepository(client), signedIn = { signedIn })
+        val registrar = PushRegistrar(env, DeviceTokensRepository(client), signedIn = { signedIn }, currentUser = { user })
+
+        /** What SessionManager.logout() leaves behind. */
+        fun signedOut() {
+            signedIn = false
+            user = null
+        }
 
         val posts get() = calls.filter { it.method == HttpMethod.Post }
         val deletes get() = calls.filter { it.method == HttpMethod.Delete }
@@ -76,6 +85,10 @@ class PushRegistrarTest {
     }
 
     private fun HttpRequestData.deletedToken() = url.encodedPath.substringAfterLast('/')
+
+    private companion object {
+        fun member(id: Long) = UserDto(id = id, name = "Member $id", email = "member$id@example.test")
+    }
 
     @Test
     fun syncRegistersTheTokenAsAndroid() = runTest {
@@ -184,25 +197,131 @@ class PushRegistrarTest {
     }
 
     @Test
-    fun signOutWithNothingRegisteredDoesNothing() = runTest {
+    fun signOutWithNothingRegisteredByThisProcessWithdrawsTheCurrentToken() = runTest {
+        // An earlier process registered it (or this process's POST failed): the server may hold it.
         val rig = Rig()
+        rig.registrar.unregisterForSignOut()
+        assertEquals(listOf("t"), rig.deletes.map { it.deletedToken() })
+        assertTrue(rig.posts.isEmpty())
+    }
+
+    @Test
+    fun signOutWithdrawsBothTheRegisteredAndTheCurrentTokenWhenTheyDiffer() = runTest {
+        val rig = Rig()
+        rig.registrar.sync()
+        rig.env.token = "u" // rotated, not yet synced
+        rig.registrar.unregisterForSignOut()
+        assertEquals(setOf("t", "u"), rig.deletes.map { it.deletedToken() }.toSet())
+        assertEquals(2, rig.deletes.size)
+    }
+
+    @Test
+    fun signOutWithPushOffSendsNothing() = runTest {
+        val rig = Rig()
+        rig.env.enabled = false
         rig.registrar.unregisterForSignOut()
         assertTrue(rig.calls.isEmpty())
     }
 
     @Test
-    fun networkErrorsNeverThrow() = runTest {
+    fun aSyncDuringSignOutSendsNothing() = runTest {
+        // Between the withdrawal and SessionManager.logout() finishing, the member is still loaded:
+        // a resume or a rotated token in that window must not put the token back.
+        val rig = Rig()
+        rig.registrar.sync()
+        rig.registrar.unregisterForSignOut()
+        rig.env.token = "u"
+        rig.env.now += 13 * 60 * 60 * 1000L
+        rig.registrar.sync()
+        assertEquals(listOf(HttpMethod.Post, HttpMethod.Delete), rig.calls.map { it.method })
+    }
+
+    @Test
+    fun aSyncQueuedBehindSignOutSendsNothing() = runTest {
+        val rig = Rig()
+        rig.registrar.sync()
+        val signOut = launch { rig.registrar.unregisterForSignOut() }
+        val resume = launch { rig.registrar.sync() }
+        signOut.join()
+        resume.join()
+        assertEquals(listOf(HttpMethod.Post, HttpMethod.Delete), rig.calls.map { it.method })
+    }
+
+    @Test
+    fun afterSignOutTheNextMemberToSignInIsRegistered() = runTest {
+        val rig = Rig()
+        rig.registrar.sync()
+        rig.registrar.unregisterForSignOut()
+        rig.signedOut()
+        rig.registrar.sync() // signed out: nothing
+        rig.signedIn = true
+        rig.user = member(2)
+        rig.registrar.sync()
+        assertEquals(listOf(HttpMethod.Post, HttpMethod.Delete, HttpMethod.Post), rig.calls.map { it.method })
+    }
+
+    @Test
+    fun theSameMemberSigningBackInIsRegisteredEvenWithNoSyncInBetween() = runTest {
+        // The login screen runs no sync, so nothing may depend on one happening while signed out.
+        val rig = Rig()
+        rig.registrar.sync()
+        rig.registrar.unregisterForSignOut()
+        rig.signedOut()
+        rig.signedIn = true
+        rig.user = member(1) // a new sign-in, same member
+        rig.env.now += 60 * 1000L
+        rig.registrar.sync()
+        assertEquals(listOf(HttpMethod.Post, HttpMethod.Delete, HttpMethod.Post), rig.calls.map { it.method })
+        assertEquals(listOf("t", "t"), rig.postedTokens())
+    }
+
+    @Test
+    fun aDifferentMemberWithinTwelveHoursIsRegistered() = runTest {
+        // The session ended without sign-out (a failed bootstrap), so the registrar was not told.
+        val rig = Rig()
+        rig.registrar.sync()
+        rig.user = member(2)
+        rig.env.now += 5 * 60 * 1000L
+        rig.registrar.sync()
+        assertEquals(listOf("t", "t"), rig.postedTokens())
+        // Now remembered for member 2: inside the window nothing more is sent.
+        rig.registrar.sync()
+        assertEquals(2, rig.posts.size)
+    }
+
+    @Test
+    fun aTokenRegisteredBeforeTheSessionLoadedIsConfirmedOnceTheMemberIsKnown() = runTest {
+        // A background process (a rotated token) registers on the stored session alone.
+        val rig = Rig()
+        rig.user = null
+        rig.registrar.sync()
+        rig.user = member(1)
+        rig.registrar.sync()
+        rig.registrar.sync()
+        assertEquals(2, rig.posts.size)
+    }
+
+    @Test
+    fun networkErrorsNeverThrowAndNothingIsRememberedAsDone() = runTest {
         val rig = Rig()
         rig.throwNetwork = true
         rig.registrar.sync() // register fails
-
         rig.throwNetwork = false
-        rig.registrar.sync() // registers for real, so sign-out has something to delete
-        rig.throwNetwork = true
-        rig.registrar.unregisterForSignOut()
+        rig.registrar.sync() // so this one retries at once
+        assertEquals(2, rig.posts.size)
 
         rig.env.allowed = false
-        rig.registrar.sync() // unregister fails
+        rig.throwNetwork = true
+        rig.registrar.sync() // withdrawal fails
+        rig.throwNetwork = false
+        rig.registrar.sync() // so this one retries
+        assertEquals(2, rig.deletes.size)
+
+        rig.env.allowed = true
+        rig.registrar.sync()
+        rig.throwNetwork = true
+        rig.registrar.unregisterForSignOut() // does not throw
+        assertEquals(3, rig.deletes.size)
     }
 
     @Test

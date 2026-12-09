@@ -9,6 +9,8 @@ import com.google.firebase.messaging.RemoteMessage
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import my.silentmode.pentana.App
 import my.silentmode.pentana.MainActivity
 import my.silentmode.pentana.R
@@ -21,7 +23,15 @@ class PentanaMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         // The service can start in a bare process; never crash if the app graph is not there.
         val container = (application as? App)?.containerOrNull() ?: return
-        container.applicationScope.launch { container.pushRegistrar.sync() }
+        // Runs the sync to the end here, on the service's worker thread (never the main thread),
+        // so the process cannot be dropped mid-POST once this returns. In a process with no UI the
+        // session is never bootstrapped; the registrar then goes by the stored session token.
+        // Bounded, so a hung network cannot hold the service's thread.
+        try {
+            runBlocking { withTimeoutOrNull(10_000) { container.pushRegistrar.sync() } }
+        } catch (_: Exception) {
+            // sync() never throws; this only keeps a surprise from crashing a background process.
+        }
     }
 
     /**

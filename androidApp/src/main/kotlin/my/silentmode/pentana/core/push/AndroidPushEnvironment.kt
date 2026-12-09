@@ -2,6 +2,7 @@ package my.silentmode.pentana.core.push
 
 import android.app.NotificationManager
 import android.content.Context
+import android.os.SystemClock
 import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CancellationException
@@ -28,5 +29,7 @@ class AndroidPushEnvironment(private val context: Context) : PushEnvironment {
         }
     }
 
-    override fun nowMillis(): Long = System.currentTimeMillis()
+    // Monotonic: the registrar's 12-hour state lives in memory only, and a wall clock set backwards
+    // would stop re-confirmation for the life of the process.
+    override fun nowMillis(): Long = SystemClock.elapsedRealtime()
 }

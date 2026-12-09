@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -161,18 +162,22 @@ private fun MainScaffold(session: SessionViewModel, user: UserDto, unread: Int) 
     if (supportOpen) {
         val ticket = supportTicket
         if (ticket != null) {
-            SupportThreadScreen(
-                ticketId = ticket,
-                onBack = {
-                    supportTicket = null
-                    if (supportThreadOnly) {
-                        // Replying changes Home's "Committee replied" to-do; refetch on the way back.
-                        supportThreadOnly = false
-                        supportOpen = false
-                        home.refresh()
-                    }
-                },
-            )
+            // Keyed by ticket: a push can swap the open thread for another, and a fresh composition
+            // keeps the draft, resolve confirmation and PDF error of one ticket out of the next.
+            key(ticket) {
+                SupportThreadScreen(
+                    ticketId = ticket,
+                    onBack = {
+                        supportTicket = null
+                        if (supportThreadOnly) {
+                            // Replying changes Home's "Committee replied" to-do; refetch on the way back.
+                            supportThreadOnly = false
+                            supportOpen = false
+                            home.refresh()
+                        }
+                    },
+                )
+            }
         } else {
             SupportListScreen(
                 // Replying there changes the Home card's waiting-reply count. Same session-scoped

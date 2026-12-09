@@ -60,8 +60,18 @@ import my.silentmode.pentana.ui.update.UpdateViewModel
 @Composable
 fun PentanaApp() {
     PentanaTheme {
-        val session = appViewModel { SessionViewModel(it.sessionManager, it.pushRegistrar, it.pushPrefs) }
+        val session = appViewModel { SessionViewModel(it.sessionManager, it.pushRegistrar, it.pushPrefs, it.pendingPush) }
         val sessionState by session.state.collectAsStateWithLifecycle()
+
+        // A support push tapped while signed out must not open a thread after the next sign-in.
+        // Not while bootstrapping: a cold start from a tapped push begins there, and the member's
+        // session is still loading.
+        val pendingPush = appContainer().pendingPush
+        val pendingTicket by pendingPush.ticketId.collectAsStateWithLifecycle()
+        val signedOut = !sessionState.bootstrapping && sessionState.user == null
+        LaunchedEffect(pendingTicket, signedOut) {
+            if (pendingTicket != null && signedOut) pendingPush.consume(signedIn = false, isAdmin = false)
+        }
 
         LaunchedEffect(Unit) { session.bootstrap() }
 
@@ -126,8 +136,26 @@ private fun MainScaffold(session: SessionViewModel, user: UserDto, unread: Int) 
         }
     }
     // Back from system settings (notifications switched off or on) and the 14-day confirmation.
+    // The bell badge is refreshed on every resume, with or without push: it is cheap and keeps the
+    // count right after a push that arrived while the app was away.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        scope.launch { container.sessionManager.refreshBadge() }
         if (Push.enabled) scope.launch { pushRegistrar.sync() }
+    }
+
+    // A tapped support push (cold start, or onNewIntent over any tab or sheet). Consumed once; only
+    // a member (not an admin) gets the thread. Declared before the early returns below so it runs
+    // whichever screen is showing, and it replaces a thread or list that is already open.
+    val pendingTicket by container.pendingPush.ticketId.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingTicket) {
+        if (pendingTicket == null) return@LaunchedEffect
+        val id = container.pendingPush.consume(signedIn = true, isAdmin = user.isAdmin) ?: return@LaunchedEffect
+        // A sheet left open would reappear over the screen the member backs out to.
+        showProfile = false
+        showNotifications = false
+        supportThreadOnly = true
+        supportTicket = id
+        supportOpen = true
     }
 
     if (supportOpen) {

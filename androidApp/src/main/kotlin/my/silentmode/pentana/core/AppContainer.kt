@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import my.silentmode.pentana.core.push.AndroidPushEnvironment
+import my.silentmode.pentana.core.push.PendingPush
 import my.silentmode.pentana.core.push.PushPrefs
 import my.silentmode.pentana.core.push.PushRegistrar
 import my.silentmode.pentana.shared.ActivitiesRepository
@@ -39,6 +40,9 @@ class AppContainer(context: Context) {
 
     val deviceTokens = DeviceTokensRepository(client)
     val pushPrefs = PushPrefs(context)
+
+    /** The support ticket a tapped push points at, until the main screen opens or drops it. */
+    val pendingPush = PendingPush()
 
     /** Lives as long as the process; for work no screen owns, such as a refreshed push token. */
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

@@ -92,10 +92,14 @@ import my.silentmode.pentana.ui.components.ErrorState
 import my.silentmode.pentana.ui.components.LoadingState
 import my.silentmode.pentana.ui.theme.LocalPentanaColors
 
-/** One question's conversation: the member's messages on the right, the committee's on the left. */
+/**
+ * One question's conversation: the member's messages on the right, the committee's on the left.
+ * A change of [refreshRequests] refetches the thread in place (a tapped push for this ticket),
+ * keeping what the member has typed.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SupportThreadScreen(ticketId: Long, onBack: () -> Unit) {
+fun SupportThreadScreen(ticketId: Long, onBack: () -> Unit, refreshRequests: Int = 0) {
     val container = appContainer()
     // Keyed per ticket: the default key would hand a second ticket the first one's store.
     val vm: SupportThreadViewModel = viewModel(
@@ -133,7 +137,7 @@ fun SupportThreadScreen(ticketId: Long, onBack: () -> Unit) {
 
     BackHandler(onBack = onBack)
     // The ViewModel outlives the screen (no NavHost), so reopening a ticket must fetch what changed since.
-    LaunchedEffect(ticketId) { vm.refresh() }
+    LaunchedEffect(ticketId, refreshRequests) { vm.refresh() }
     // A reply that failed to send goes back in the box, unless they've started typing something new.
     val failedReply by vm.store.failedReply.collectAsStateWithLifecycle()
     LaunchedEffect(failedReply) {

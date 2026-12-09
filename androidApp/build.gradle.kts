@@ -14,6 +14,14 @@ android {
         targetSdk = 35
         versionCode = 9
         versionName = "1.8"
+
+        // Firebase Cloud Messaging is configured from Gradle properties, never from a committed
+        // file: the values live in ~/.gradle/gradle.properties. Without all four, the build still
+        // works and push is simply off (see core/push/PushConfig.kt).
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${providers.gradleProperty("pentanaFirebaseProjectId").getOrElse("")}\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"${providers.gradleProperty("pentanaFirebaseAppId").getOrElse("")}\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${providers.gradleProperty("pentanaFirebaseApiKey").getOrElse("")}\"")
+        buildConfigField("String", "FIREBASE_SENDER_ID", "\"${providers.gradleProperty("pentanaFirebaseSenderId").getOrElse("")}\"")
     }
 
     // Sideloaded APKs only update in place when every release carries the same signature,
@@ -85,5 +93,12 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.security.crypto)
 
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
+    implementation(libs.kotlinx.coroutines.play.services)
+
     testImplementation(kotlin("test"))
+    testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.kotlinx.serialization.json)
 }

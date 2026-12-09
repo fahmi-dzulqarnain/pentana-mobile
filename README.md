@@ -13,7 +13,7 @@ first, Jetpack Compose on Android). Talks to the Laravel `/api/v1` Sanctum API.
 | On-device / LAN login | ✅ ATS exception + LAN base URL wired and verified |
 | Passkeys | ✅ built — sign-in + on-device registration; **needs the live HTTPS domain to function** (see [Passkeys](#passkeys-sign-in--on-device-registration)) |
 | Push notifications | ✅ built — APNs for the bell notifications; **needs the `.p8` key + Push capability** (see [Push notifications](#push-notifications)) |
-| Android app (Compose) | ✅ Material 3 / Material You · **Home · Bills · Lunch · Activities** + Profile & Notifications sheets · email/password login (passkeys + push deferred) |
+| Android app (Compose) | ✅ Material 3 / Material You · **Home · Bills · Lunch · Activities** + Profile & Notifications sheets · email/password login (passkeys deferred; push needs Firebase Gradle properties) |
 
 The shared module (`./gradlew :shared:allTests`), the iOS app (`xcodebuild`), and the Android
 app (`./gradlew :androidApp:assembleDebug`) all build and pass clean.
@@ -282,7 +282,13 @@ prod URL) for a release build.
 
 Or open the repo in Android Studio and Run the `androidApp` configuration.
 
-**Deferred** (same boundary as the early iOS app): Credential Manager **passkeys** and **FCM
-push** are not built yet — push would also need an FCM channel on the Laravel backend (it is
-APNs-only today). The shared `PasskeyRepository` / `DeviceTokensRepository` stay unused on
-Android for now.
+**Push.** The build includes Firebase Cloud Messaging, configured only from four Gradle
+properties in `~/.gradle/gradle.properties` (never from a committed file): `pentanaFirebaseProjectId`,
+`pentanaFirebaseAppId`, `pentanaFirebaseApiKey` and `pentanaFirebaseSenderId`. A build without
+all four still builds and runs, with push off. **Do not build with the four properties — debug or
+release — until the server's Android-push change is deployed:** the server before it sends any member
+with a device token their routine notices by APNs instead of email, so a member signed in on such a
+build silently loses them (the dev server uses the production database, so a debug build counts too).
+
+**Deferred** (same boundary as the early iOS app): Credential Manager **passkeys** are not built
+yet. The shared `PasskeyRepository` stays unused on Android for now.

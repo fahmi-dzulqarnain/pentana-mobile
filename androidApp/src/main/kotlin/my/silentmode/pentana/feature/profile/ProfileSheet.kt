@@ -1,5 +1,6 @@
 package my.silentmode.pentana.feature.profile
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.outlined.Notifications
+import my.silentmode.pentana.core.push.Push
+import my.silentmode.pentana.core.push.needsBatteryTip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +52,14 @@ import my.silentmode.pentana.ui.theme.LocalPentanaColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileSheet(user: UserDto, onSaveNickname: suspend (String?) -> String?, onSignOut: () -> Unit, onDismiss: () -> Unit) {
+fun ProfileSheet(
+    user: UserDto,
+    onSaveNickname: suspend (String?) -> String?,
+    onSignOut: () -> Unit,
+    onDismiss: () -> Unit,
+    // Opens the battery tip, which the caller owns so it shows whether or not this sheet is open.
+    onNotificationHelp: () -> Unit = {},
+) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = LocalPentanaColors.current
     var editingNickname by remember { mutableStateOf(false) }
@@ -100,6 +111,20 @@ fun ProfileSheet(user: UserDto, onSaveNickname: suspend (String?) -> String?, on
                         )
                     },
                 )
+            }
+
+            if (needsBatteryTip(Build.MANUFACTURER) && Push.enabled) {
+                Spacer(Modifier.height(14.dp))
+                PentFilledCard {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onNotificationHelp() }.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Icon(Icons.Outlined.Notifications, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                        Text("Notification help", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                    }
+                }
             }
 
             Spacer(Modifier.height(14.dp))

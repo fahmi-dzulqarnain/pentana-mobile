@@ -47,8 +47,10 @@ class AppContainer(context: Context) {
     /** Lives as long as the process; for work no screen owns, such as a refreshed push token. */
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    val pushEnvironment = AndroidPushEnvironment(context.applicationContext)
+
     val pushRegistrar = PushRegistrar(
-        env = AndroidPushEnvironment(context.applicationContext),
+        env = pushEnvironment,
         deviceTokens = deviceTokens,
         signedIn = { sessionManager.state.value.user != null },
         log = { message, cause -> Log.w("Push", message, cause) },

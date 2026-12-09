@@ -31,6 +31,8 @@ import kotlinx.coroutines.launch
 import my.silentmode.pentana.core.initials
 import my.silentmode.pentana.core.push.Push
 import my.silentmode.pentana.core.push.shouldAskForNotifications
+import my.silentmode.pentana.core.push.shouldShowBatteryTip
+import my.silentmode.pentana.feature.profile.BatteryTipDialog
 import my.silentmode.pentana.feature.activities.ActivitiesScreen
 import my.silentmode.pentana.feature.activities.ActivityDetailScreen
 import my.silentmode.pentana.feature.bills.BillsScreen
@@ -118,9 +120,21 @@ private fun MainScaffold(session: SessionViewModel, user: UserDto, unread: Int) 
     val pushRegistrar = container.pushRegistrar
     val pushPrefs = container.pushPrefs
     val scope = rememberCoroutineScope()
+    // The battery tip's dialog is owned here, so the Profile row can open it with the sheet open or closed.
+    // Saved, so a rotation keeps it up; "already shown" in SharedPreferences stops it coming back.
+    var showBatteryTip by rememberSaveable { mutableStateOf(false) }
+    // Called once the permission step has settled. Not marked shown here: only when it is displayed
+    // (below), and a denial leaves it for a later start, once notifications are on.
+    fun considerBatteryTip() {
+        if (shouldShowBatteryTip(Build.MANUFACTURER, Push.enabled, container.pushEnvironment.notificationsAllowed(), pushPrefs.batteryTipShown)) {
+            showBatteryTip = true
+        }
+    }
+    LaunchedEffect(showBatteryTip) { if (showBatteryTip) pushPrefs.batteryTipShown = true }
     // Whatever the member answers, sync: a denial makes notificationsAllowed() false, which unregisters.
     val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         scope.launch { pushRegistrar.sync() }
+        considerBatteryTip()
     }
     LaunchedEffect(user.id) {
         if (!Push.enabled) return@LaunchedEffect
@@ -134,8 +148,12 @@ private fun MainScaffold(session: SessionViewModel, user: UserDto, unread: Int) 
             askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             pushRegistrar.sync()
+            // No prompt was needed. (While a prompt from before a rotation is still open the
+            // permission is not granted yet, so notificationsAllowed() is false and this stays quiet.)
+            considerBatteryTip()
         }
     }
+    if (showBatteryTip) BatteryTipDialog(onDismiss = { showBatteryTip = false })
     // Back from system settings (notifications switched off or on) and the 14-day confirmation.
     // The bell badge is refreshed on every resume, with or without push: it is cheap and keeps the
     // count right after a push that arrived while the app was away.
@@ -232,6 +250,7 @@ private fun MainScaffold(session: SessionViewModel, user: UserDto, unread: Int) 
             onSaveNickname = session::updateNickname,
             onSignOut = { showProfile = false; session.logout() },
             onDismiss = { showProfile = false },
+            onNotificationHelp = { showBatteryTip = true },
         )
     }
     if (showNotifications) {
